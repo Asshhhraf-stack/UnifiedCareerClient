@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import './App.css'
 import { MALAYSIA_STATES, PACKAGE_TYPES, COURIER_META } from './constants'
 
@@ -100,15 +100,51 @@ function IconMapPin() {
   )
 }
 
-function IconArrow() {
+function IconSwap() {
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
-      <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+      <path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
 
+function IconTheme({ dark }) {
+  return dark ? (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+      <path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function getInitialTheme() {
+  try {
+    const saved = localStorage.getItem('theme')
+    if (saved === 'light' || saved === 'dark') return saved
+  } catch { /* ignore */ }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
 function App() {
+  const [theme, setTheme] = useState(getInitialTheme)
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try { localStorage.setItem('theme', theme) } catch { /* ignore */ }
+  }, [theme])
+
+  const swapRoute = () =>
+    setForm((f) => ({
+      ...f,
+      origin_postcode: f.destination_postcode,
+      origin_state: f.destination_state,
+      destination_postcode: f.origin_postcode,
+      destination_state: f.origin_state,
+    }))
+
   const [form, setForm] = useState(INITIAL_FORM)
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(false)
@@ -208,15 +244,37 @@ function App() {
               <span className="navbar-sub">Malaysia Courier Comparison</span>
             </div>
           </div>
+          <div className="navbar-actions">
+            <span className="live-pill"><span className="live-dot" />Live rates</span>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Toggle dark mode"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            >
+              <IconTheme dark={theme === 'dark'} />
+            </button>
+          </div>
         </div>
       </nav>
 
       <div className="hero">
-        <h1>Compare shipping rates instantly</h1>
+        <span className="hero-eyebrow">✦ One request · Three couriers</span>
+        <h1>
+          Ship smarter. <span className="grad">Compare rates</span> instantly.
+        </h1>
         <p>
-          Get live postage quotes from City-Link, J&amp;T Express, and Pos Laju
-          — all in one request.
+          Live postage quotes from City-Link, J&amp;T Express and Pos Laju —
+          find the cheapest option in seconds.
         </p>
+        <div className="hero-couriers">
+          {Object.values(COURIER_META).map((c) => (
+            <span className="hero-chip" key={c.name}>
+              <img src={c.logo} alt="" />
+              {c.name}
+            </span>
+          ))}
+        </div>
       </div>
 
       <main className="main">
@@ -288,8 +346,16 @@ function App() {
                 </div>
               </div>
 
-              <div className="route-divider" aria-hidden="true">
-                <IconArrow />
+              <div className="route-divider">
+                <button
+                  type="button"
+                  className="swap-btn"
+                  onClick={swapRoute}
+                  aria-label="Swap origin and destination"
+                  title="Swap origin and destination"
+                >
+                  <IconSwap />
+                </button>
               </div>
 
               <div className="route-block">
@@ -452,11 +518,17 @@ function App() {
           )}
 
           {loading && (
-            <div className="state-box state-loading">
-              <span className="spinner" aria-hidden="true" />
-              <p>Querying courier APIs…</p>
-              <span className="state-hint">This may take a few seconds</span>
-            </div>
+            <>
+              <ul className="skeleton-list" aria-hidden="true">
+                <li className="skeleton" />
+                <li className="skeleton" />
+                <li className="skeleton" />
+              </ul>
+              <div className="state-box state-loading" role="status">
+                <p>Querying courier APIs…</p>
+                <span className="state-hint">This may take a few seconds</span>
+              </div>
+            </>
           )}
 
           {!loading && !apiError && !results && (
@@ -489,7 +561,11 @@ function App() {
               )}
 
               <ul className="rate-list">
-                {results.map((r, i) => {
+                {[...results]
+                  .sort((a, b) =>
+                    (typeof a.rate === 'number' ? a.rate : Infinity) -
+                    (typeof b.rate === 'number' ? b.rate : Infinity))
+                  .map((r, i) => {
                   const meta = COURIER_META[r.courier] || {
                     name: r.courier,
                     abbr: r.courier.slice(0, 2).toUpperCase(),
